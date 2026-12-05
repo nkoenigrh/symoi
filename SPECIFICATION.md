@@ -648,8 +648,9 @@ vendors and models.
   - CPU or memory above the thresholds
 
 **Topology discovery mode**
-- Discovery is its own **mode**, not only a periodic task: *Network →
-  Topology → Discover* opens the discovery dialog. A run in this mode crawls
+- Discovery is its own **mode**, not only a periodic task: reachable as
+  **Network → Discover** in the sidebar and via *Network → Topology →
+  Discover*; both open the discovery dialog. A run in this mode crawls
   the network from seed switches, shows the progress live (devices queried,
   found, skipped, failed) and ends with a discovery report. The same run can
   be saved as a periodic `net_topology` task with the same settings.
@@ -708,8 +709,11 @@ vendors and models.
   Otherwise they are matched by the system name or address the switch sees.
 
 **Topology graph**
-- New page **Network → Topology** in the sidebar (next to Network
-  Analysis).
+- **Sidebar:** the *Network* section gets two new entries next to *MAC
+  trace* and *Network Analysis*: **Topology** (the graph page) and
+  **Discover** (opens the discovery dialog directly; same page as
+  *Network → Topology → Discover*). *Discover* is hidden from viewers (they
+  cannot run a discovery).
 - **Data:** links come from LLDP in both directions. A ↔ B is one edge,
   labelled with the ports on both sides plus speed. Links seen from only
   one side are dashed.
