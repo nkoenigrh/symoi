@@ -20,6 +20,7 @@ case "$*" in
     "interface status") cat "$fx/interface-status.txt" ;;
     "mac address-table") cat "$fx/mac-address-table.txt" ;;
     "ip arp vrf all") cat "$fx/ip-arp-vrf-all.txt" ;;
-    "lldp neighbors") cat "$fx/lldp-neighbors.txt" ;;
+    "lldp neighbors")
+        if [ -n "$CNOS_STUB_LLDP_OFF" ]; then echo "LLDP is not enabled"; else cat "$fx/lldp-neighbors.txt"; fi ;;
     *) echo "% Invalid input detected"; exit 1 ;;
 esac

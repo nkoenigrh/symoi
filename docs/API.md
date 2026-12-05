@@ -30,6 +30,7 @@ export type TaskKind =
   | "snmp"                                                   // SNMP from the Symoi host (capability snmp: switches, servers with SNMP)
   | "mac_table"                                              // forwarding table + ARP table → MAC history: SNMP, else the switch CLI (capability snmp or ssh; param mac_source auto|snmp|cli)
   | "net_info"                                               // switch CLI over SSH, read-only show commands (capability ssh; Lenovo CNOS)
+  | "net_topology"                                            // LLDP neighbors over the switch CLI (capability ssh; Lenovo CNOS)
   | "proxmox" | "pfsense" | "opnsense" | "webserver"         // only on servers with that capability
   | "upgrade" | "autoremove" | "cleanup" | "reboot"          // maintenance: changes the server
   | "release_upgrade"
@@ -343,6 +344,20 @@ export interface NetInfoData {
   fans: { module: number; id: number; name: string; airflow: string; speed_pct: number | null; rpm: number | null; ok: boolean }[];
   temperatures: { id: number; name: string; celsius: number | null; state: string; ok: boolean }[];
   ports: { port: string; name: string; status: string; vlan: string; duplex: string; speed: string }[];
+}
+// net_topology (net_topology.yml, switch CLI over SSH; issues category "topology": LLDP off → warning,
+// not available → warning; neighbors of all devices together form the topology, Network → Topology planned)
+export interface LldpNeighbor {
+  local_port: string;              // port on this device
+  device_id: string;               // neighbor's system name (Device ID)
+  port_id: string;                 // port on the neighbor
+  hold_time: number | null;        // seconds
+  capabilities: string;            // raw letters, e.g. "PBR" (R Router, B Bridge, W WLAN AP, S Station, …)
+}
+export interface NetTopologyData {
+  available: boolean; platform: "lenovo_cnos" | null; error: string | null;
+  lldp_enabled: boolean;
+  neighbors: LldpNeighbor[];       // natural port order, deduped (local port + device)
 }
 // vulnerabilities (vulnerabilities.yml + backend normalization, src/vulns.rs)
 export type VulnSeverity = "critical" | "high" | "medium" | "low" | "unknown";

@@ -41,6 +41,7 @@ Host names and addresses in the screenshots are replaced by examples.
 | Status | **SNMP** (switches, servers with an SNMP agent): system information, vendor / model, all interfaces with state, speed, MAC, traffic and errors | `snmp.yml` (net-snmp on the Symoi host) |
 | Status | **MAC address table**: learned MAC → port / VLAN and the ARP table, over SNMP (Q-BRIDGE-MIB, else BRIDGE-MIB) or the switch CLI via SSH; kept as MAC history for the MAC trace | `mac_table.yml` (net-snmp on the Symoi host / `show mac address-table`) |
 | Status | **Switch hardware** (SSH CLI, Lenovo CNOS: NE0152T, NE2572, …): model, firmware, uptime, power supplies, fans, temperatures, port states – read-only `show` commands | `net_info.yml` (raw, no Python on the switch) |
+| Status | **LLDP neighbors** (SSH CLI, Lenovo CNOS): neighbor device, local and neighbor port, capabilities – the links of the network topology | `net_topology.yml` (raw, no Python on the switch) |
 | Status | LVM: volume groups, physical volumes (missing), logical volumes (state, health), thin pool / snapshot usage | `lvm.yml` |
 | Status | Proxmox VE: quorum, nodes, VMs/containers, storages, last backup jobs (`pvesh`) | `proxmox.yml` |
 | Status | Proxmox Backup Server: datastores (usage, estimated full date), garbage collection, verify/sync/prune jobs, backup groups (age, verification), failed backup tasks | `pbs.yml` |

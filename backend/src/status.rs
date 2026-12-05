@@ -3,7 +3,7 @@
 use crate::{
     kinds::{
         BackupCoverageData, ContainersData, CpuData, PbsData, FirewallData, LvmData, LxcData, ProxmoxData, WebserverData, DiskData, DiskIoData, IoPressureData, LibvirtData, NetIoData, LogAnalysisData, LogsData, MemoryData, NetworkData, OsInfoData, TaskKind,
-        ReleaseUpgradeData, UpdatesData, UpgradeData, ServicesData, DiskHealthData, VulnerabilitiesData, SnmpData, NetInfoData,
+        ReleaseUpgradeData, UpdatesData, UpgradeData, ServicesData, DiskHealthData, VulnerabilitiesData, SnmpData, NetInfoData, NetTopologyData,
     },
     settings::Settings,
 };
@@ -466,6 +466,15 @@ pub fn evaluate(s: &Settings, input: &StatusInput) -> Evaluation {
             let sev = if t.state.to_ascii_lowercase().contains("warn") { IssueSeverity::Warning } else { IssueSeverity::Critical };
             let temp = t.celsius.map(|c| format!("{c:.0} °C, ")).unwrap_or_default();
             push(sev, "hardware", Some(t.name.clone()), format!("Temperature {}: {temp}{}", t.name, t.state));
+        }
+    }
+
+    // LLDP neighbors (topology)
+    if let Some(nt) = get::<NetTopologyData>(latest, TaskKind::NetTopology) {
+        if !nt.available {
+            push(IssueSeverity::Warning, "topology", None, format!("No LLDP data: {}", nt.error.as_deref().unwrap_or("CLI query failed")));
+        } else if !nt.lldp_enabled {
+            push(IssueSeverity::Warning, "topology", None, "LLDP is off on the switch – no topology links".to_string());
         }
     }
 
@@ -1281,6 +1290,26 @@ mod tests {
         let ifs = vec![iface("Eth1/49", "uplink-core", "up", "down")];
         let e = eval(HashMap::from([(TaskKind::Snmp, data(true, ifs, vec!["uplink-core"]))]));
         assert_eq!(e.issues[0].subject.as_deref(), Some("uplink-core"));
+    }
+
+    #[test]
+    fn topology_rules() {
+        let eval = |latest: HashMap<TaskKind, Value>| {
+            let muted = HashSet::new();
+            let input = StatusInput { enabled: true, now: Utc::now(), last_contact: Some(Utc::now()), unreachable: None, failed_runs: vec![],
+                latest: &latest, muted: &muted, custom: &[] };
+            evaluate(&Settings::default(), &input)
+        };
+        let with = |lldp: bool| {
+            let neighbors = if lldp { vec![json!({"local_port": "Ethernet1/52", "device_id": "core-sw-1", "port_id": "ethernet1/1/50", "hold_time": 120, "capabilities": "PBR"})] } else { vec![] };
+            json!({"available": true, "platform": "lenovo_cnos", "lldp_enabled": lldp, "neighbors": neighbors})
+        };
+        assert_eq!(eval(HashMap::from([(TaskKind::NetTopology, with(true))])).status, StatusColor::Green);
+        let e = eval(HashMap::from([(TaskKind::NetTopology, with(false))]));
+        assert_eq!((e.status, e.issues[0].category.as_str(), e.issues[0].message.as_str()),
+                   (StatusColor::Yellow, "topology", "LLDP is off on the switch – no topology links"));
+        let e = eval(HashMap::from([(TaskKind::NetTopology, json!({"available": false, "error": "platform not supported"}))]));
+        assert_eq!((e.status, e.issues[0].message.as_str()), (StatusColor::Yellow, "No LLDP data: platform not supported"));
     }
 
     #[test]

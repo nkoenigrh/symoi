@@ -10,6 +10,7 @@ export type TaskKind =
   | "snmp"                                                   // SNMP: system and interfaces (switches, devices with SNMP)
   | "mac_table"                                              // forwarding table (MAC → port / VLAN) and ARP table over SNMP, else the switch CLI; feeds the MAC history
   | "net_info"                                               // switch CLI over SSH: model, firmware, PSUs, fans, temperatures, ports (Lenovo CNOS)
+  | "net_topology"                                            // switch CLI over SSH: LLDP neighbors (topology links)
   | "proxmox" | "pfsense" | "opnsense" | "webserver"         // only on servers with that capability
   | "pbs" | "backup_coverage"
   | "upgrade" | "autoremove" | "cleanup" | "reboot" | "release_upgrade"   // maintenance: changes the server
@@ -354,6 +355,20 @@ export interface NetInfoData {
   mtm: string | null; serial: string | null;
   power_supplies: PowerSupply[]; fans: Fan[]; temperatures: TempSensor[];
   ports: CliPort[];                // show interface status
+}
+export interface LldpNeighbor {
+  local_port: string;              // port on this device
+  device_id: string;               // neighbor's system name (Device ID)
+  port_id: string;                 // port on the neighbor
+  hold_time: number | null;        // seconds
+  capabilities: string;            // raw letters, e.g. "PBR"
+}
+export interface NetTopologyData {
+  available: boolean;
+  platform: "lenovo_cnos" | null;
+  error: string | null;
+  lldp_enabled: boolean;
+  neighbors: LldpNeighbor[];
 }
 /** GET /api/mac-trace?q=<MAC | part of a MAC (≥ 4 hex digits) | IPv4> */
 export interface MacSighting {

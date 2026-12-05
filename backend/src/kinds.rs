@@ -32,6 +32,8 @@ pub enum TaskKind {
     Snmp,
     MacTable,
     NetInfo,
+    /// LLDP neighbors of a switch (topology links), over the switch CLI
+    NetTopology,
     Proxmox,
     Pfsense,
     Opnsense,
@@ -65,7 +67,7 @@ pub enum TaskGroup {
 }
 
 impl TaskKind {
-    pub const ALL: [TaskKind; 34] = [
+    pub const ALL: [TaskKind; 35] = [
         TaskKind::Cpu,
         TaskKind::Memory,
         TaskKind::IoPressure,
@@ -87,6 +89,7 @@ impl TaskKind {
         TaskKind::Snmp,
         TaskKind::MacTable,
         TaskKind::NetInfo,
+        TaskKind::NetTopology,
         TaskKind::Proxmox,
         TaskKind::Pfsense,
         TaskKind::Opnsense,
@@ -125,6 +128,7 @@ impl TaskKind {
             TaskKind::Snmp => "snmp",
             TaskKind::MacTable => "mac_table",
             TaskKind::NetInfo => "net_info",
+            TaskKind::NetTopology => "net_topology",
             TaskKind::Proxmox => "proxmox",
             TaskKind::Pfsense => "pfsense",
             TaskKind::Opnsense => "opnsense",
@@ -216,6 +220,7 @@ impl TaskKind {
             // SNMP, else the switch CLI over SSH
             TaskKind::MacTable => Requirement::Any(&["snmp", "ssh"]),
             TaskKind::NetInfo => Requirement::Any(&["ssh"]),
+            TaskKind::NetTopology => Requirement::Any(&["ssh"]),
             _ => Requirement::None,
         }
     }
@@ -288,6 +293,7 @@ impl TaskKind {
             TaskKind::Snmp => "SNMP (system and interfaces)",
             TaskKind::MacTable => "MAC address table",
             TaskKind::NetInfo => "Switch hardware and firmware (SSH)",
+            TaskKind::NetTopology => "LLDP neighbors (topology)",
             TaskKind::Proxmox => "Proxmox VE",
             TaskKind::Pfsense => "pfSense",
             TaskKind::Opnsense => "OPNsense",
@@ -324,6 +330,7 @@ impl TaskKind {
             TaskKind::DiskHealth => "Health of the physical disks: SMART / NVMe status, reallocated and pending sectors, wear, temperature (smartctl from smartmontools, needs sudo/become or root); Linux software RAID (/proc/mdstat) and ZFS pools. Virtual disks without SMART are listed as such.",
             TaskKind::MacTable => "Which MAC address the device has learned on which port and VLAN and its ARP table (IP ↔ MAC). Over SNMP (Q-BRIDGE-MIB, else BRIDGE-MIB; net-snmp tools on the Symoi host) when SNMP is configured and answers, else over the switch CLI via SSH (read-only \"show mac address-table\" and \"show ip arp\"; Lenovo CNOS). Every sighting is kept with first / last seen for the MAC trace (Network → MAC trace).",
             TaskKind::NetInfo => "Switch model, firmware, uptime, power supplies, fans, temperatures and port states over the switch CLI via SSH, with read-only \"show\" commands only (no Python needed on the switch). Supported: Lenovo CNOS (NE0152T, NE2572, NE1032, …). Needs SSH access (a user) on the switch.",
+            TaskKind::NetTopology => "LLDP neighbors of the switch (device, port, capabilities on both ends) over the switch CLI via SSH with read-only \"show\" commands. The neighbors of all devices together form the network topology (Network → Topology, planned). Supported: Lenovo CNOS. Needs SSH access (a user) on the switch.",
             TaskKind::Snmp => "System information (description, uptime, contact, location; vendor, model and OS version where recognized) and all interfaces (name, alias, admin / operational state, speed, MAC, traffic and error counters) over SNMP v1, v2c or v3 with the device's SNMP settings (community: the device's own or the global default). Runs from the Symoi host (net-snmp tools); needs SNMP configured on the device.",
             TaskKind::Vulnerabilities => "Known vulnerabilities (CVEs) of the installed packages with severity and fixed version. Debian / Ubuntu / Proxmox: OSV.dev (opt-in – sends package names and versions to api.osv.dev); Fedora / RHEL family: dnf security advisories; FreeBSD / pfSense / OPNsense: pkg audit. Which ones raise an issue is set by the vulnerability filter (Settings).",
             TaskKind::Proxmox => "Proxmox VE cluster: quorum, nodes, VMs and containers, storages and the last backup jobs (pvesh). Needs sudo/become or root. Only runs on Proxmox VE hosts.",
@@ -364,6 +371,7 @@ impl TaskKind {
             TaskKind::Vulnerabilities => Some(86_400),
             TaskKind::Snmp => Some(300),
             TaskKind::MacTable => Some(900),
+            TaskKind::NetTopology => Some(900),
             _ => None,
         }
     }
@@ -566,6 +574,7 @@ impl TaskKind {
             TaskKind::Snmp => normalize_snmp(v),
             TaskKind::MacTable => normalize_mac_table(v),
             TaskKind::NetInfo => norm::<NetInfoData>(v),
+            TaskKind::NetTopology => normalize_net_topology(v),
             TaskKind::Proxmox => norm::<ProxmoxData>(v),
             TaskKind::Pfsense | TaskKind::Opnsense => norm::<FirewallData>(v),
             TaskKind::Webserver => norm::<WebserverData>(v),
@@ -1779,6 +1788,50 @@ fn normalize_mac_table(v: Value) -> Result<Value, String> {
     serde_json::to_value(d).map_err(|e| e.to_string())
 }
 
+/// One LLDP neighbor as seen from one device (one row of "show lldp neighbors").
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LldpNeighbor {
+    /// port on this device
+    pub local_port: String,
+    /// neighbor's system name (Device ID)
+    pub device_id: String,
+    /// port on the neighbor (Port ID)
+    pub port_id: String,
+    /// hold-time in seconds
+    pub hold_time: Option<i64>,
+    /// raw capability letters, e.g. "PBR"
+    pub capabilities: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct NetTopologyData {
+    pub available: bool,
+    /// lenovo_cnos
+    pub platform: Option<String>,
+    pub error: Option<String>,
+    /// LLDP enabled on the device (false: reported as "LLDP off")
+    pub lldp_enabled: bool,
+    pub neighbors: Vec<LldpNeighbor>,
+}
+
+fn normalize_net_topology(v: Value) -> Result<Value, String> {
+    let mut d: NetTopologyData = serde_json::from_value(v).map_err(|e| format!("unexpected playbook output: {e}"))?;
+    d.neighbors.retain(|n| !n.local_port.trim().is_empty() && !n.device_id.trim().is_empty());
+    for n in &mut d.neighbors {
+        n.local_port = n.local_port.trim().to_string();
+        n.device_id = n.device_id.trim().to_string();
+        n.port_id = n.port_id.trim().to_string();
+        n.capabilities = n.capabilities.trim().to_ascii_uppercase();
+    }
+    d.neighbors.sort_by(|a, b| (natural_key(&a.local_port), &a.device_id).cmp(&(natural_key(&b.local_port), &b.device_id)));
+    d.neighbors.dedup_by(|a, b| a.local_port == b.local_port && a.device_id == b.device_id);
+    if d.error.as_deref().is_none_or(str::is_empty) {
+        d.error = None;
+    }
+    serde_json::to_value(d).map_err(|e| e.to_string())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VulnerabilitiesData {
     pub available: bool,
@@ -2545,8 +2598,8 @@ mod tests {
         for k in TaskKind::ALL {
             assert_eq!(k.supported_by(Some(&switch)), matches!(k, TaskKind::Snmp | TaskKind::MacTable), "{k} on a switch");
             assert!(!k.supported_by(Some(&switch_no_snmp)), "{k} on a switch without SNMP");
-            assert_eq!(k.supported_by(Some(&switch_ssh)), matches!(k, TaskKind::MacTable | TaskKind::NetInfo), "{k} on a switch with SSH only");
-            assert_eq!(k.supported_by(Some(&switch_both)), matches!(k, TaskKind::Snmp | TaskKind::MacTable | TaskKind::NetInfo), "{k} on a switch with SSH and SNMP");
+            assert_eq!(k.supported_by(Some(&switch_ssh)), matches!(k, TaskKind::MacTable | TaskKind::NetInfo | TaskKind::NetTopology), "{k} on a switch with SSH only");
+            assert_eq!(k.supported_by(Some(&switch_both)), matches!(k, TaskKind::Snmp | TaskKind::MacTable | TaskKind::NetInfo | TaskKind::NetTopology), "{k} on a switch with SSH and SNMP");
         }
         let linux_snmp = caps(&["linux", "snmp"]);
         assert!(TaskKind::Snmp.supported_by(Some(&linux_snmp)) && TaskKind::Cpu.supported_by(Some(&linux_snmp)));
@@ -2730,6 +2783,28 @@ mod tests {
         let mut v = vec!["Ethernet1/10", "Ethernet1/2", "mgmt0", "Ethernet1/52", "Ethernet1/1"];
         v.sort_by_key(|p| natural_key(p));
         assert_eq!(v, ["Ethernet1/1", "Ethernet1/2", "Ethernet1/10", "Ethernet1/52", "mgmt0"]);
+    }
+
+    #[test]
+    fn net_topology_kind() {
+        assert_eq!((TaskKind::NetTopology.as_str(), TaskKind::NetTopology.group()), ("net_topology", TaskGroup::Monitoring));
+        assert_eq!(TaskKind::NetTopology.requires(), Requirement::Any(&["ssh"]));
+        assert!(TaskKind::NetTopology.seed_periodic() && TaskKind::NetTopology.params().is_empty());
+        assert_eq!(TaskKind::NetTopology.sanitize_params(&json!({"seeds": [1]})).unwrap_err().to_string(), "unknown parameter 'seeds' for task kind net_topology");
+        let raw = json!({"available": true, "platform": "lenovo_cnos", "error": null, "lldp_enabled": true,
+            "neighbors": [
+                {"local_port": "Ethernet1/52", "device_id": " core-sw-1 ", "port_id": "ethernet1/1/50 ", "hold_time": 120, "capabilities": "pbr"},
+                {"local_port": "mgmt0", "device_id": "core-sw-2", "port_id": "ethernet1/1/52", "hold_time": null, "capabilities": ""},
+                {"local_port": "Ethernet1/10", "device_id": "core-sw-1", "port_id": "x", "hold_time": 1, "capabilities": ""},
+                {"local_port": "", "device_id": "", "port_id": "", "hold_time": null, "capabilities": ""},
+                {"local_port": "Ethernet1/10", "device_id": "core-sw-1", "port_id": "dup", "hold_time": 1, "capabilities": ""}
+            ]});
+        let d: NetTopologyData = serde_json::from_value(TaskKind::NetTopology.normalize_output(raw).unwrap()).unwrap();
+        // natural port order (1/10 < 1/52), trimmed, uppercase capabilities, empty rows dropped, dedup
+        let ports: Vec<(&str, &str, &str)> = d.neighbors.iter().map(|n| (n.local_port.as_str(), n.device_id.as_str(), n.capabilities.as_str())).collect();
+        assert_eq!(ports, [("Ethernet1/10", "core-sw-1", ""), ("Ethernet1/52", "core-sw-1", "PBR"), ("mgmt0", "core-sw-2", "")]);
+        assert_eq!(d.neighbors[1].hold_time, Some(120));
+        assert!(d.neighbors[2].hold_time.is_none());
     }
 
     #[test]

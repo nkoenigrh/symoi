@@ -2022,6 +2022,44 @@ async fn net_info_playbook_cnos() {
 }
 
 #[tokio::test]
+async fn net_topology_playbook_cnos() {
+    if !ansible_available() {
+        return;
+    }
+    let (d, log): (NetTopologyData, String) = cnos_run(TaskKind::NetTopology, &Target::local(), json!({}), &[]).await;
+    assert!(d.available, "{:?}", d.error);
+    assert_eq!(d.platform.as_deref(), Some("lenovo_cnos"));
+    assert!(d.lldp_enabled);
+    let rows: Vec<_> = d.neighbors.iter().map(|n| (n.local_port.as_str(), n.device_id.as_str(), n.hold_time, n.capabilities.as_str(), n.port_id.as_str())).collect();
+    assert_eq!(rows, [
+        ("Ethernet1/52", "core-sw-1", Some(120), "PBR", "ethernet1/1/50"),
+        ("mgmt0", "core-sw-2", Some(120), "PBR", "ethernet1/1/52"),
+    ], "neighbors in natural port order");
+    // only read-only show commands
+    assert!(log.lines().all(|l| l.starts_with("show ")), "{log}");
+    assert!(log.contains("show version") && log.contains("show lldp neighbors"), "{log}");
+}
+
+#[tokio::test]
+async fn net_topology_playbook_lldp_off_and_unsupported() {
+    if !ansible_available() {
+        return;
+    }
+    // LLDP disabled: not an error, but lldp_enabled false and no neighbors
+    let (d, _): (NetTopologyData, String) = cnos_run(TaskKind::NetTopology, &Target::local(), json!({}), &[("CNOS_STUB_LLDP_OFF", "1")]).await;
+    assert!(d.available && d.lldp_enabled == false, "{d:?}");
+    assert!(d.neighbors.is_empty());
+    // not a CNOS switch: "show" is unknown (here: no such command)
+    let empty = tempfile::tempdir().unwrap();
+    let mut p = TaskKind::NetTopology.sanitize_params(&json!({})).unwrap();
+    p["symo_cli_dir"] = json!(empty.path());
+    let o = runner().run("net_topology.yml", &Target::local(), &p).await.unwrap();
+    assert!(o.success, "{}", o.output);
+    let d: NetTopologyData = serde_json::from_value(TaskKind::NetTopology.normalize_output(o.result.unwrap()).unwrap()).unwrap();
+    assert!(!d.available && d.error.as_deref().unwrap().contains("not supported"), "{d:?}");
+}
+
+#[tokio::test]
 async fn net_info_playbook_faults_and_unsupported() {
     if !ansible_available() {
         return;

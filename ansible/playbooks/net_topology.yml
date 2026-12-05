@@ -1,0 +1,72 @@
+# LLDP neighbors of a switch over the SSH CLI (switches with SSH access),
+# read-only "show" commands only (no Python on the switch). The neighbors of
+# all devices together form the network topology.
+# Platforms: Lenovo CNOS, recognized from "show version" (like net_info.yml).
+#   show lldp neighbors   device ID (system name), local port, hold-time,
+#                         capabilities, neighbor port
+# LLDP disabled on the switch is not an error: lldp_enabled: false (a warning
+# in the status; enabling is a separate, explicit step).
+# Tests set symo_cli_dir (directory of a stub "show" command).
+# Output: {available, platform, error, lldp_enabled,
+#          neighbors: [{local_port, device_id, port_id, hold_time, capabilities}]}
+- name: LLDP neighbors (topology)
+  hosts: all
+  gather_facts: false
+  become: false
+  vars:
+    cli_prefix: "{{ (symo_cli_dir ~ '/') if symo_cli_dir is defined else '' }}"
+  tasks:
+    - name: show version
+      ansible.builtin.raw: "{{ cli_prefix }}show version"
+      register: ver
+      changed_when: false
+      # a command error is reported as "platform not supported"; no SSH login still fails the run
+      failed_when: false
+
+    - name: Platform
+      ansible.builtin.set_fact:
+        platform: "{{ 'lenovo_cnos' if (ver.stdout | default('') is search('Lenovo Networking Operating System|Cloud Network')
+                                         and ver.stdout is search('System version:')) else '' }}"
+
+    - name: show lldp neighbors
+      ansible.builtin.raw: "{{ cli_prefix }}show lldp neighbors"
+      register: lldp
+      changed_when: false
+      failed_when: false
+      when: platform == 'lenovo_cnos'
+
+    - name: Parse
+      ansible.builtin.set_fact:
+        parsed: >-
+          {%- set t = (lldp.stdout | default('')) | replace('\r', '') -%}
+          {#- regexes only in set statements: Ansible doubles backslashes in literals inside {{ }} -#}
+          {%- set off = t is search('LLDP is not enabled|LLDP (has been )?disabled', ignorecase=true) -%}
+          {%- set rows = [] -%}
+          {%- if not off -%}
+            {%- set lines = t.split('\n') -%}
+            {#- rows: device id, local port, hold-time (digits), capabilities, peer port;
+                the header columns do not align with the rows (device names can be
+                as long as the header labels), so parse each row with a regex -#}
+            {%- for l in lines -%}
+              {%- set m = l | regex_search('^(\\S+)\\s+((?:Ethernet|mgmt|po|Te|Fo|Hu)\\S*)\\s+(\\d+)\\s+(\\S*)\\s+(\\S+)\\s*$', '\\1', '\\2', '\\3', '\\4', '\\5') -%}
+              {%- if m -%}
+                {%- set _ = rows.append({'device_id': m[0],
+                                         'local_port': m[1],
+                                         'hold_time': m[2] | int,
+                                         'capabilities': m[3],
+                                         'port_id': m[4]}) -%}
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {{ {'lldp_enabled': not off, 'neighbors': rows,
+              'available': platform | length > 0,
+              'platform': platform or none,
+              'error': none if platform | length > 0
+                       else 'platform not supported for the CLI yet (supported: Lenovo CNOS) – "show version" did not identify it'} }}
+
+    - name: Write result
+      ansible.builtin.copy:
+        content: "{{ parsed | to_json }}"
+        dest: "{{ output_file }}"
+        mode: "0600"
+      delegate_to: localhost

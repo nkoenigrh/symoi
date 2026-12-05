@@ -74,6 +74,7 @@ test("admins add a switch with SNMP and see its ports", async ({ page }) => {
     await expect(page.getByText(`Switch · ${host} · SNMP v2c`)).toBeVisible();
     await expect(page.getByRole("link", { name: "Console" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Overview" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Topology" })).toHaveCount(0); // LLDP tab needs SSH access
     await expect(page.getByText("test-switch")).toBeVisible(); // sysName, the SNMP tab opens first
     await expect(page.getByText("Lab rack 1")).toBeVisible();
     await expect(page.getByRole("cell", { name: "lo", exact: true })).toBeVisible();

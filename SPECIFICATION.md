@@ -409,7 +409,7 @@ Status per plan:
 | [12.8 Plugins: switch features on and off](#128-plugins-switch-features-on-and-off) | planned |
 | [12.2 CVE check with a saved severity filter](#122-cve-check-with-a-saved-severity-filter) | done (0.0.41) |
 | [12.3 Console button (ssh / mosh)](#123-console-button-ssh--mosh) | done (0.0.42) |
-| [12.4 Network devices, LLDP topology, SNMP, MAC trace](#124-network-devices-and-lldp-topology) | devices and SNMP done (0.0.43); switch access SSH / SNMP / both, MAC history and MAC trace done (0.0.44); Lenovo CNOS CLI (hardware, MAC table) done (0.0.45); LLDP topology, other CLI platforms planned |
+| [12.4 Network devices, LLDP topology, SNMP, MAC trace](#124-network-devices-and-lldp-topology) | devices and SNMP done (0.0.43); switch access SSH / SNMP / both, MAC history and MAC trace done (0.0.44); Lenovo CNOS CLI (hardware, MAC table) done (0.0.45); LLDP collection `net_topology` done (0.0.46); topology discovery and graph, other CLI platforms planned |
 
 ### 12.1 User accounts, login and roles
 
@@ -527,6 +527,16 @@ become ssh options. The console opens in a new browser tab.
 Goal: monitor switches (and later Wi-Fi access points) next to servers.
 Lenovo and FS switches come first. The architecture is open for further
 vendors and models.
+
+**Implemented in 0.0.46 (LLDP collection):**
+- The kind **`net_topology`** (`net_topology.yml`, every 15 min, switch
+  with SSH, Lenovo CNOS first): LLDP neighbors per port (neighbor device
+  id, local and neighbor port, hold-time, capabilities) from
+  `show lldp neighbors`, read-only like `net_info`. LLDP disabled on the
+  switch is not an error (`lldp_enabled: false`) but a warning with no
+  links. Device tab *Topology* (server page) shows the neighbors.
+  Status category `topology`: LLDP off → warning, not available →
+  warning. The dialog / crawl / graph below build on this data.
 
 **Implemented in 0.0.43 (devices and SNMP):**
 - `servers.device_type` (`server` / `switch`), `servers.platform` (`''` =

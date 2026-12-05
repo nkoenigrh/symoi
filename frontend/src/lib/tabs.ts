@@ -22,10 +22,11 @@ export const TAB_REQUIRES: Record<string, string[]> = {
   snmp: ["snmp"],
   macs: ["snmp", "ssh"],
   hardware: ["ssh"],
+  topology: ["ssh"],
 };
 
 /** The only tabs of a switch (no shell; data over SNMP and / or the CLI via SSH). */
-export const SWITCH_TABS = ["hardware", "snmp", "macs", "tasks", "runs"];
+export const SWITCH_TABS = ["hardware", "snmp", "macs", "topology", "tasks", "runs"];
 
 /** Task kinds whose data a tab shows (to keep tabs with data before detection). */
 export const TAB_KINDS: Record<string, TaskKind[]> = {
@@ -47,6 +48,7 @@ export const TAB_KINDS: Record<string, TaskKind[]> = {
   snmp: ["snmp"],
   macs: ["mac_table"],
   hardware: ["net_info"],
+  topology: ["net_topology"],
 };
 
 /**

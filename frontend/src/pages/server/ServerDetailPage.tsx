@@ -31,9 +31,10 @@ import { VulnerabilitiesTab } from "./VulnerabilitiesTab";
 import { SnmpTab } from "./SnmpTab";
 import { MacTableTab } from "./MacTableTab";
 import { HardwareTab } from "./HardwareTab";
+import { TopologyTab } from "./TopologyTab";
 import { consoleAvailable } from "../../lib/console";
 
-export type TabId = "overview" | "cpu" | "memory" | "io" | "disk" | "disk_io" | "disk_health" | "network" | "net_io" | "os" | "packages" | "updates" | "vulnerabilities" | "snmp" | "macs" | "hardware" | "services" | "containers" | "vms" | "lxc" | "lvm" | "proxmox" | "pbs" | "firewall" | "web" | "custom" | "logs" | "analysis" | "tasks" | "runs";
+export type TabId = "overview" | "cpu" | "memory" | "io" | "disk" | "disk_io" | "disk_health" | "network" | "net_io" | "os" | "packages" | "updates" | "vulnerabilities" | "snmp" | "macs" | "hardware" | "topology" | "services" | "containers" | "vms" | "lxc" | "lvm" | "proxmox" | "pbs" | "firewall" | "web" | "custom" | "logs" | "analysis" | "tasks" | "runs";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -53,6 +54,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "hardware", label: "Hardware" },
   { id: "snmp", label: "SNMP" },
   { id: "macs", label: "MAC table" },
+  { id: "topology", label: "Topology" },
   { id: "containers", label: "Containers" },
   { id: "vms", label: "VMs" },
   { id: "lxc", label: "LXC" },
@@ -383,6 +385,7 @@ export function ServerDetailPage() {
       {tab === "vulnerabilities" && <VulnerabilitiesTab {...props} />}
       {tab === "snmp" && <SnmpTab {...props} />}
       {tab === "macs" && <MacTableTab {...props} />}
+      {tab === "topology" && <TopologyTab {...props} />}
       {tab === "hardware" && <HardwareTab {...props} />}
       {tab === "services" && <ServicesTab {...props} />}
       {tab === "containers" && <ContainersTab {...props} />}
