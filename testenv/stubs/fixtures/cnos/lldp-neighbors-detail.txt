@@ -1,0 +1,19 @@
+Device ID: 10.0.20.11
+System Name: core-sw-1
+System Description: Lenovo RackSwitch NE2572, CNOS version 10.10.8.0
+Port ID: ethernet1/1/50
+Local Intf: Ethernet1/52
+Capability: PBR
+Hold-time: 120s
+MGMT address: 10.0.20.11
+
+Device ID: 10.0.20.12
+System Name: core-sw-2
+System Description: Lenovo RackSwitch NE2572, CNOS version 10.10.8.0
+Port ID: ethernet1/1/52
+Local Intf: mgmt0
+Capability: PBR
+Hold-time: 120s
+MGMT address: 10.0.20.12
+
+Total entries displayed: 2

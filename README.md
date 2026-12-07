@@ -541,11 +541,20 @@ temperature warning yellow. Supported so far: Lenovo CNOS (recorded on an NE0152
 10.10.8.0; NE2572 and NE1032 run the same CNOS); other platforms report "not supported".
 
 The same switches also get the **LLDP neighbors** task (`net_topology.yml`, every 15 minutes,
-read-only `show lldp neighbors`): per port the neighbor device, its port and its capabilities –
+read-only `show lldp neighbors` and `show lldp neighbors detail`): per port the neighbor device,
+its port and its capabilities, chassis id, management addresses and system description –
 together the links of the network. The device's *Topology* tab lists them; LLDP switched off on
-the switch is reported as a warning (enabling it will stay an explicit step). Building on this:
-the **topology graph** (Network → Topology) and the **discovery** crawl from seed switches,
-both planned (see `SPECIFICATION.md` § 12.4).
+the switch is reported as a warning (enabling it will stay an explicit step).
+
+**Network → Topology** shows these links as a graph (green circles = devices colored by status,
+click to open the device; outlined squares = unmanaged LLDP neighbors; dashed = seen from one
+side only). **Network → Discover** (operators) crawls the network from seed switches: every hop
+logs in to the LLDP neighbors with the credentials of the device they were found on – read-only
+`show` commands, only addresses inside the allowed networks (default: the /24 of every seed), up
+to a hop limit. The report lists found devices (with their platform), unmanaged hosts and the
+links seen; **nothing is added automatically** – every discovered device has an *Add as device*
+button that prefills address and platform, you choose the credentials. The crawl never changes a
+switch configuration; enabling LLDP stays an explicit step (planned).
 
 ### MAC history and MAC trace
 

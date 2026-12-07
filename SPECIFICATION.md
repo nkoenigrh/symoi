@@ -409,7 +409,7 @@ Status per plan:
 | [12.8 Plugins: switch features on and off](#128-plugins-switch-features-on-and-off) | planned |
 | [12.2 CVE check with a saved severity filter](#122-cve-check-with-a-saved-severity-filter) | done (0.0.41) |
 | [12.3 Console button (ssh / mosh)](#123-console-button-ssh--mosh) | done (0.0.42) |
-| [12.4 Network devices, LLDP topology, SNMP, MAC trace](#124-network-devices-and-lldp-topology) | devices and SNMP done (0.0.43); switch access SSH / SNMP / both, MAC history and MAC trace done (0.0.44); Lenovo CNOS CLI (hardware, MAC table) done (0.0.45); LLDP collection `net_topology` done (0.0.46); topology discovery and graph, other CLI platforms planned |
+| [12.4 Network devices, LLDP topology, SNMP, MAC trace](#124-network-devices-and-lldp-topology) | devices and SNMP done (0.0.43); switch access SSH / SNMP / both, MAC history and MAC trace done (0.0.44); Lenovo CNOS CLI (hardware, MAC table) done (0.0.45); LLDP collection `net_topology` done (0.0.46); topology graph and discovery crawl done (0.0.47); layered graph layout, LLDP modes, periodic discovery, other CLI platforms planned |
 
 ### 12.1 User accounts, login and roles
 
@@ -656,6 +656,40 @@ vendors and models.
   - LLDP off
   - PoE budget almost used
   - CPU or memory above the thresholds
+
+**Implemented in 0.0.47 (topology graph and discovery, planned):**
+- `net_topology.yml` also parses `show lldp neighbors detail`: chassis id,
+  management addresses and system description per neighbor, plus the
+  device name from `show version` (the device's identity in the graph).
+- **`GET /api/topology`** (viewer): `{nodes, edges}` built from the latest
+  LLDP result of every enabled device. A neighbor matches a device by its
+  LLDP system name or its announced management address; everything else is
+  an unmanaged node. Seen from both sides = one edge with both ports,
+  one-sided = dashed.
+- **Network → Topology**: the graph as an SVG (devices colored by status,
+  click opens the device page; unmanaged nodes as outlined squares; hover
+  highlights a node's links). A simple ellipse layout first – elkjs /
+  cytoscape with drag & drop and saved positions still planned.
+- **Network → Discover** (operator) and the crawl: `POST
+  /api/topology/discover` with `seeds`, `max_depth` (1–10, default 5),
+  `allowed_networks` (default: the /24 of every seed address) and
+  `timeout_secs` (5–120, default 30). Every hop runs the native
+  `net_topology.yml` on the new hosts (read-only `show` commands); the
+  backend orchestrates the hops – instead of `add_host` inside one
+  playbook, one playbook run per hop (same Ansible-only rule, easier to
+  test and to limit). Neighbors are logged in to with the credentials of
+  the device they were found on; only addresses inside the allowed
+  networks are contacted.
+- **Report** (stored, latest only; `GET /api/topology/discovery`): found
+  devices with platform and login state, unmanaged hosts with a reason
+  (no management address / outside the networks / login failed) and the
+  links seen. **Nothing is added automatically**: every unknown device has
+  an *Add as device* button (address and platform prefilled, credentials
+  chosen by the user) – `auto_add` is not implemented.
+- Still open from the plan below: live progress in the dialog, saving a
+  run as a periodic task, the LLDP modes (report only so far – the crawl
+  never changes a switch configuration), `lldp_enable.yml`, servers with
+  `lldpd`, Wi-Fi access points.
 
 **Topology discovery mode**
 - Discovery is its own **mode**, not only a periodic task: reachable as

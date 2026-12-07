@@ -11,6 +11,7 @@ pub mod capture;
 pub mod config;
 pub mod console;
 pub mod db;
+pub mod discovery;
 pub mod error;
 pub mod executor;
 pub mod kinds;

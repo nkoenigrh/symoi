@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { Activity, AlertTriangle, KeyRound, ListChecks, LogOut, Menu, Network, Radio, Search, Server, Settings, UserRound, X } from "lucide-react";
+import { Activity, AlertTriangle, Compass, KeyRound, ListChecks, LogOut, Menu, Network, Radio, Search, Server, Settings, Share2, UserRound, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAsync } from "../lib/useAsync";
 import { backendOutdated, versionLabel } from "../lib/versionCheck";
@@ -25,6 +25,8 @@ const NAV_SECTIONS: { label: string; items: { to: string; label: string; icon: t
     items: [
       { to: "/mac-trace", label: "MAC trace", icon: Search, end: false, minRole: "viewer" },
       { to: "/network-analysis", label: "Network Analysis", icon: Radio, end: false, minRole: "operator" }, // packet capture
+      { to: "/topology", label: "Topology", icon: Share2, end: false, minRole: "viewer" }, // LLDP graph
+      { to: "/discover", label: "Discover", icon: Compass, end: false, minRole: "operator" }, // topology discovery
     ],
   },
 ];

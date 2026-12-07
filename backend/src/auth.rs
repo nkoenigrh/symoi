@@ -220,6 +220,11 @@ pub fn access(method: &Method, path: &str) -> Access {
         // operators: run tasks, mute alarms, network analysis, console
         "/tasks/{id}/run" | "/groups/{id}/run" | "/servers/{id}/run" => R(Role::Operator),
         "/mutes" | "/mutes/{id}" if !read => R(Role::Operator),
+        // topology: the graph and the stored report are visible to viewers,
+        // the crawl runs as operator (it logs in to switches)
+        "/topology/discover" => R(Role::Operator),
+        // the graph and the stored discovery report are read-only
+        "/topology" | "/topology/discovery" => R(Role::Viewer),
         p if p.starts_with("/net-analysis/") => R(Role::Operator),
         p if p.starts_with("/console/") => R(Role::Operator),
         // admins only, also for reading: keys, secrets (LLM, notification channels), users, audit, config
@@ -398,6 +403,7 @@ mod tests {
             ("GET /console/{id}", "operator"), ("GET /console/{id}/ws", "operator"),
             ("GET /settings/llm", "admin"), ("PUT /settings/llm", "admin"),
             ("POST /settings/llm/test", "admin"), ("POST /settings/llm/models", "admin"),
+            ("GET /topology", "viewer"), ("GET /topology/discovery", "viewer"), ("POST /topology/discover", "operator"),
             ("GET /net-analysis/prefs", "operator"), ("PUT /net-analysis/prefs/{id}", "operator"),
             ("POST /net-analysis/probe/{id}", "operator"), ("POST /net-analysis/start", "operator"),
             ("POST /net-analysis/stop", "operator"), ("GET /net-analysis/state", "operator"),

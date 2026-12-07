@@ -1,14 +1,18 @@
 # LLDP neighbors of a switch over the SSH CLI (switches with SSH access),
 # read-only "show" commands only (no Python on the switch). The neighbors of
-# all devices together form the network topology.
+# all devices together form the network topology; the management addresses
+# are what the topology discovery crawls to.
 # Platforms: Lenovo CNOS, recognized from "show version" (like net_info.yml).
-#   show lldp neighbors   device ID (system name), local port, hold-time,
-#                         capabilities, neighbor port
+#   show lldp neighbors         summary: device, local port, hold-time,
+#                               capabilities, neighbor port
+#   show lldp neighbors detail  per neighbor: system name and description,
+#                               chassis id, management addresses
 # LLDP disabled on the switch is not an error: lldp_enabled: false (a warning
 # in the status; enabling is a separate, explicit step).
 # Tests set symo_cli_dir (directory of a stub "show" command).
-# Output: {available, platform, error, lldp_enabled,
-#          neighbors: [{local_port, device_id, port_id, hold_time, capabilities}]}
+# Output: {available, platform, error, device_name, lldp_enabled,
+#          neighbors: [{local_port, device_id, port_id, hold_time, capabilities,
+#                       chassis_id, mgmt_addresses, system_description}]}
 - name: LLDP neighbors (topology)
   hosts: all
   gather_facts: false
@@ -35,30 +39,74 @@
       failed_when: false
       when: platform == 'lenovo_cnos'
 
+    - name: show lldp neighbors detail
+      ansible.builtin.raw: "{{ cli_prefix }}show lldp neighbors detail"
+      register: lldp_detail
+      changed_when: false
+      failed_when: false
+      when: platform == 'lenovo_cnos'
+
     - name: Parse
       ansible.builtin.set_fact:
         parsed: >-
           {%- set t = (lldp.stdout | default('')) | replace('\r', '') -%}
+          {%- set dt = (lldp_detail.stdout | default('')) | replace('\r', '') -%}
           {#- regexes only in set statements: Ansible doubles backslashes in literals inside {{ }} -#}
           {%- set off = t is search('LLDP is not enabled|LLDP (has been )?disabled', ignorecase=true) -%}
+          {#- detail blocks: key = local port (lower case) + system name -> chassis id, mgmt addresses, description.
+              `set` inside a for loop does not persist across iterations, so the
+              block state lives in one namespace (attribute writes persist) and is
+              flushed when a block ends (blank line, next Device ID or end). -#}
+          {%- set detail = {} -%}
+          {%- set s = namespace(inblk=false, chassis='', name='', descr='', port='', mgmt=[]) -%}
+          {%- for l in dt.split('\n') -%}
+            {%- if l is search('^Device ID:') -%}
+              {%- if s.name and s.port -%}{%- set _ = detail.update({s.port ~ '|' ~ s.name: {'chassis_id': s.chassis, 'system_description': s.descr, 'mgmt_addresses': s.mgmt}}) -%}{%- endif -%}
+              {%- set s.inblk = true -%}
+              {%- set s.chassis = l | regex_replace('^Device ID:\\s*', '') | trim -%}
+              {%- set s.name = '' -%}
+              {%- set s.descr = '' -%}
+              {%- set s.port = '' -%}
+              {%- set s.mgmt = [] -%}
+            {%- elif s.inblk -%}
+              {%- if l is search('^System Name:') -%}
+                {%- set s.name = l | regex_replace('^System Name:\\s*', '') | trim -%}
+              {%- elif l is search('^System Description:') -%}
+                {%- set s.descr = l | regex_replace('^System Description:\\s*', '') | trim -%}
+              {%- elif l is search('^Local Intf:') -%}
+                {%- set s.port = l | regex_replace('^Local Intf:\\s*', '') | trim | lower -%}
+              {%- elif l is search('^MGMT address(es)?:') -%}
+                {%- set a = l | regex_replace('^MGMT address(es)?:\\s*', '') | trim -%}
+                {%- if a -%}{%- set s.mgmt = s.mgmt + [a] -%}{%- endif -%}
+              {%- elif not l | trim -%}
+                {%- if s.name and s.port -%}{%- set _ = detail.update({s.port ~ '|' ~ s.name: {'chassis_id': s.chassis, 'system_description': s.descr, 'mgmt_addresses': s.mgmt}}) -%}{%- endif -%}
+                {%- set s.inblk = false -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if s.name and s.port -%}{%- set _ = detail.update({s.port ~ '|' ~ s.name: {'chassis_id': s.chassis, 'system_description': s.descr, 'mgmt_addresses': s.mgmt}}) -%}{%- endif -%}
+          {#- summary rows: device id, local port, hold-time (digits), capabilities, peer port -#}
           {%- set rows = [] -%}
           {%- if not off -%}
-            {%- set lines = t.split('\n') -%}
-            {#- rows: device id, local port, hold-time (digits), capabilities, peer port;
-                the header columns do not align with the rows (device names can be
-                as long as the header labels), so parse each row with a regex -#}
-            {%- for l in lines -%}
+            {%- for l in t.split('\n') -%}
               {%- set m = l | regex_search('^(\\S+)\\s+((?:Ethernet|mgmt|po|Te|Fo|Hu)\\S*)\\s+(\\d+)\\s+(\\S*)\\s+(\\S+)\\s*$', '\\1', '\\2', '\\3', '\\4', '\\5') -%}
               {%- if m -%}
+                {%- set d = detail.get(m[1] | trim | lower ~ '|' ~ m[0]) -%}
                 {%- set _ = rows.append({'device_id': m[0],
                                          'local_port': m[1],
                                          'hold_time': m[2] | int,
                                          'capabilities': m[3],
-                                         'port_id': m[4]}) -%}
+                                         'port_id': m[4],
+                                         'chassis_id': d.chassis_id if d else none,
+                                         'mgmt_addresses': d.mgmt_addresses if d else [],
+                                         'system_description': d.system_description if d else none}) -%}
               {%- endif -%}
             {%- endfor -%}
           {%- endif -%}
+          {%- set v = ver.stdout | default('') | replace('\r', '') -%}
+          {%- set dev_name = (v | regex_search('Device name:\\s*(\\S+)', '\\1') or [none])[0] -%}
           {{ {'lldp_enabled': not off, 'neighbors': rows,
+              'device_name': dev_name,
               'available': platform | length > 0,
               'platform': platform or none,
               'error': none if platform | length > 0

@@ -13,6 +13,7 @@ mod notifications;
 mod servers;
 mod settings;
 mod tasks;
+mod topology;
 
 use crate::{error::AppError, AppState};
 use axum::{
@@ -100,6 +101,10 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .route("/logs/{id}", get(data::log_file))
         .route("/servers/{id}/mac-history", get(macs::history))
         .route("/mac-trace", get(macs::trace))
+        // topology graph and discovery (LLDP)
+        .route("/topology", get(topology::topology))
+        .route("/topology/discover", post(topology::discover))
+        .route("/topology/discovery", get(topology::latest_discovery))
         // tasks
         .route("/task-kinds", get(tasks::kinds))
         .route("/task-kinds/{kind}/playbook", get(tasks::playbook))

@@ -22,5 +22,7 @@ case "$*" in
     "ip arp vrf all") cat "$fx/ip-arp-vrf-all.txt" ;;
     "lldp neighbors")
         if [ -n "$CNOS_STUB_LLDP_OFF" ]; then echo "LLDP is not enabled"; else cat "$fx/lldp-neighbors.txt"; fi ;;
+    "lldp neighbors detail")
+        if [ -n "$CNOS_STUB_LLDP_OFF" ]; then echo "LLDP is not enabled"; else cat "$fx/lldp-neighbors-detail.txt"; fi ;;
     *) echo "% Invalid input detected"; exit 1 ;;
 esac

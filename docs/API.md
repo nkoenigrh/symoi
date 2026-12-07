@@ -346,17 +346,21 @@ export interface NetInfoData {
   ports: { port: string; name: string; status: string; vlan: string; duplex: string; speed: string }[];
 }
 // net_topology (net_topology.yml, switch CLI over SSH; issues category "topology": LLDP off → warning,
-// not available → warning; neighbors of all devices together form the topology, Network → Topology planned)
+// not available → warning; neighbors of all devices together form the topology, GET /api/topology)
 export interface LldpNeighbor {
   local_port: string;              // port on this device
   device_id: string;               // neighbor's system name (Device ID)
   port_id: string;                 // port on the neighbor
   hold_time: number | null;        // seconds
   capabilities: string;            // raw letters, e.g. "PBR" (R Router, B Bridge, W WLAN AP, S Station, …)
+  chassis_id: string | null;       // detail view (often a management address or a MAC)
+  mgmt_addresses: string[];        // detail view; what the discovery crawls to
+  system_description: string | null; // detail view (platform hint)
 }
 export interface NetTopologyData {
   available: boolean; platform: "lenovo_cnos" | null; error: string | null;
   lldp_enabled: boolean;
+  device_name: string | null;      // "show version" (identity in the graph)
   neighbors: LldpNeighbor[];       // natural port order, deduped (local port + device)
 }
 // vulnerabilities (vulnerabilities.yml + backend normalization, src/vulns.rs)
@@ -549,6 +553,56 @@ export interface MacTrace { query: string; kind: "mac" | "mac_part" | "ip"; trun
 export interface MacHistoryRow { mac: string; port: string; if_index: number | null; vlan: number | null; first_seen: string; last_seen: string; current: boolean; ips: string[] }
 // GET /api/servers/:id/mac-history -> { collected_at: string | null; truncated: boolean; rows: MacHistoryRow[] }
 //   current rows first (by port), then newest; at most 5000 rows; 404 unknown device
+
+// ---------- Topology ----------
+// GET /api/topology -> Topology (viewer): the graph built from the latest net_topology result of every
+//   enabled device. A neighbor matches a device by its LLDP system name (device_name / server name) or
+//   its announced management address (the device's address); everything else is an unmanaged node.
+export interface TopologyNode {
+  id: string;                      // "d<server id>" | "u:<lldp system name>"
+  label: string;
+  kind: "device" | "unmanaged";
+  server_id: number | null;
+  address: string | null;          // unmanaged: announced management address, if any
+}
+export interface TopologyEdge {
+  a: string; a_port: string;       // node ids + the port on that node
+  b: string; b_port: string;
+  both_seen: boolean;              // false: seen from one side only (dashed in the graph)
+}
+export interface Topology { nodes: TopologyNode[]; edges: TopologyEdge[] }
+// POST /api/topology/discover (operator) -> DiscoveryResult; body:
+//   { seeds: number[], max_depth?: 1–10 (default 5), allowed_networks?: string[] (CIDR; default: the /24
+//     of every seed address), timeout_secs?: 5–120 (default 30) }
+//   Crawls the network from the seed switches along LLDP neighbors: every hop runs net_topology.yml
+//   (read-only show commands) on the new hosts, logging in with the credentials of the device the
+//   neighbor was found on. Only addresses inside the allowed networks are contacted. The request
+//   returns when the crawl is done (minutes with many hops); the report is also stored (latest only).
+// GET /api/topology/discovery (viewer) -> DiscoveryResult | null (the latest stored report)
+export type LoginState = "ok" | "unsupported" | { failed: string };
+export interface DiscoveredDevice {
+  address: string;
+  name: string | null;             // device name from "show version" / LLDP system name
+  platform: string | null;
+  login: LoginState;               // "unsupported": logged in, platform not supported by the CLI yet
+  lldp_enabled: boolean | null;
+  known: boolean;                  // already a Symoi device with this address
+  via: [string, string] | null;    // (address, local port) of the device it was found on; null = seed
+  neighbor_count: number;
+}
+export interface UnmanagedHost { name: string; address: string | null; via: [string, string]; reason: string }
+export interface DiscoveredLink { from: string; from_port: string; to: string; to_address: string | null; to_port: string }
+export interface DiscoveryParams { seeds: number[]; max_depth: number; allowed_networks: string[]; timeout_secs: number }
+export interface DiscoveryReport {
+  started_at: string; finished_at: string;
+  params: DiscoveryParams;
+  devices: DiscoveredDevice[];     // seeds and crawled devices, in contact order
+  unmanaged: UnmanagedHost[];      // LLDP neighbors not contacted (no address, outside the networks) or login failed
+  links: DiscoveredLink[];         // as seen from the crawled devices
+}
+export interface DiscoveryResult { created_by: string; report: DiscoveryReport }
+// Discovered devices are never added automatically: the report is shown with an *Add as device*
+// button (POST /api/servers with the found address, platform and chosen credentials).
 
 // ---------- Logs ----------
 export interface LogFinding { line_no: number; severity: "error" | "warning"; line: string }

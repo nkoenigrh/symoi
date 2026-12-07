@@ -72,6 +72,14 @@ test.describe("viewer", () => {
     await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add device" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Network Analysis" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Discover" })).toHaveCount(0);
+    // the topology graph is for viewers too (data or the empty state)
+    await page.getByRole("link", { name: "Topology" }).click();
+    await expect(page.getByRole("heading", { name: "Topology", exact: true })).toBeVisible();
+    await expect(page.locator("svg[role=img]").or(page.getByText("No LLDP data yet"))).toBeVisible();
+    // ... but the crawl is not (API refuses)
+    const res = await page.request.post("/api/topology/discover", { data: { seeds: [1] }, headers: { "X-Symoi": "1" } });
+    expect(res.status()).toBe(403);
     // the MAC trace is for viewers too
     await page.getByRole("link", { name: "MAC trace" }).click();
     await expect(page.getByRole("heading", { name: "MAC trace" })).toBeVisible();

@@ -159,6 +159,56 @@ async fn api_end_to_end() {
         sqlx::query_as("SELECT password FROM servers WHERE id = $1").bind(web1_id).fetch_one(&pool).await.unwrap();
     assert_eq!(pw.as_deref(), Some("s3cret"));
 
+    // ---- topology graph and discovery ----
+    // empty graph, no report yet
+    let (s, v) = call(&app, "GET", "/api/topology", None).await;
+    assert_eq!((s, v), (StatusCode::OK, json!({"nodes": [], "edges": []})));
+    let (s, v) = call(&app, "GET", "/api/topology/discovery", None).await;
+    assert_eq!((s, v), (StatusCode::OK, Value::Null));
+    // validation: no seeds, unknown seed, not a switch, bad params
+    let (s, v) = call(&app, "POST", "/api/topology/discover", Some(json!({"seeds": []}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("seed"), "{v}");
+    let (s, v) = call(&app, "POST", "/api/topology/discover", Some(json!({"seeds": [9999]}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("not found"), "{v}");
+    let (s, v) = call(&app, "POST", "/api/topology/discover", Some(json!({"seeds": [web1_id]}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("not a switch"), "{v}");
+    for bad in [json!({"seeds": [1], "max_depth": 0}), json!({"seeds": [1], "timeout_secs": 1}), json!({"seeds": [1], "allowed_networks": ["nope"]})] {
+        let (s, v) = call(&app, "POST", "/api/topology/discover", Some(bad)).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    }
+    // a switch without SSH login cannot be a seed
+    let (s, sw) = call(&app, "POST", "/api/servers", Some(json!({
+        "name": "sw-snmp", "hostname": "10.0.0.1", "username": "", "auth_method": "password",
+        "device_type": "switch", "snmp": {"enabled": true, "version": "2c", "community": "public"}}))).await;
+    assert_eq!(s, StatusCode::CREATED, "{sw}");
+    let (s, v) = call(&app, "POST", "/api/topology/discover", Some(json!({"seeds": [sw["id"]]}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("no SSH login"), "{v}");
+
+    // a graph from a stored LLDP result: the switch sees two neighbors, one of
+    // them an unmanaged printer
+    let lldp = json!({"available": true, "platform": "lenovo_cnos", "error": null, "lldp_enabled": true,
+        "device_name": "sw-snmp", "neighbors": [
+            {"local_port": "Ethernet1/1", "device_id": "printer", "port_id": "eth0", "hold_time": 120, "capabilities": "S",
+             "chassis_id": null, "mgmt_addresses": [], "system_description": null}]});
+    sqlx::query("INSERT INTO results (server_id, kind, data) VALUES ($1, 'net_topology', $2)")
+        .bind(sw["id"].as_i64().unwrap())
+        .bind(&lldp)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, v) = call(&app, "GET", "/api/topology", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["nodes"].as_array().unwrap().len(), 2, "{v}");
+    assert!(v["nodes"].as_array().unwrap().iter().any(|n| n["kind"] == "device" && n["server_id"] == sw["id"]));
+    let printer = v["nodes"].as_array().unwrap().iter().find(|n| n["label"] == "printer").unwrap();
+    assert_eq!(printer["kind"], "unmanaged");
+    assert_eq!(v["edges"].as_array().unwrap().len(), 1, "{v}");
+    assert!(!v["edges"][0]["both_seen"].as_bool().unwrap(), "one-sided link");
+
     // ---- network analysis (live capture) ----
     let (s, v) = call(&app, "GET", "/api/net-analysis/prefs", None).await;
     assert_eq!((s, v.as_array().unwrap().len()), (StatusCode::OK, 0), "{v}");

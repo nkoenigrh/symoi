@@ -1788,12 +1788,12 @@ fn normalize_mac_table(v: Value) -> Result<Value, String> {
     serde_json::to_value(d).map_err(|e| e.to_string())
 }
 
-/// One LLDP neighbor as seen from one device (one row of "show lldp neighbors").
+/// One LLDP neighbor as seen from one device ("show lldp neighbors" + detail).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct LldpNeighbor {
     /// port on this device
     pub local_port: String,
-    /// neighbor's system name (Device ID)
+    /// neighbor's system name (Device ID in the summary)
     pub device_id: String,
     /// port on the neighbor (Port ID)
     pub port_id: String,
@@ -1801,6 +1801,15 @@ pub struct LldpNeighbor {
     pub hold_time: Option<i64>,
     /// raw capability letters, e.g. "PBR"
     pub capabilities: String,
+    /// chassis id from the detail view (often a management address or a MAC)
+    #[serde(default)]
+    pub chassis_id: Option<String>,
+    /// management addresses from the detail view – what the discovery crawls to
+    #[serde(default)]
+    pub mgmt_addresses: Vec<String>,
+    /// system description from the detail view (platform hint for discovered devices)
+    #[serde(default)]
+    pub system_description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -1812,17 +1821,26 @@ pub struct NetTopologyData {
     pub error: Option<String>,
     /// LLDP enabled on the device (false: reported as "LLDP off")
     pub lldp_enabled: bool,
+    /// device name from "show version" (naming hint for discovered devices)
+    #[serde(default)]
+    pub device_name: Option<String>,
     pub neighbors: Vec<LldpNeighbor>,
 }
 
 fn normalize_net_topology(v: Value) -> Result<Value, String> {
     let mut d: NetTopologyData = serde_json::from_value(v).map_err(|e| format!("unexpected playbook output: {e}"))?;
+    d.device_name = d.device_name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     d.neighbors.retain(|n| !n.local_port.trim().is_empty() && !n.device_id.trim().is_empty());
     for n in &mut d.neighbors {
         n.local_port = n.local_port.trim().to_string();
         n.device_id = n.device_id.trim().to_string();
         n.port_id = n.port_id.trim().to_string();
         n.capabilities = n.capabilities.trim().to_ascii_uppercase();
+        n.chassis_id = n.chassis_id.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        n.system_description = n.system_description.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        n.mgmt_addresses.retain(|a| a.parse::<std::net::IpAddr>().is_ok());
+        n.mgmt_addresses.sort();
+        n.mgmt_addresses.dedup();
     }
     d.neighbors.sort_by(|a, b| (natural_key(&a.local_port), &a.device_id).cmp(&(natural_key(&b.local_port), &b.device_id)));
     d.neighbors.dedup_by(|a, b| a.local_port == b.local_port && a.device_id == b.device_id);
@@ -2791,9 +2809,10 @@ mod tests {
         assert_eq!(TaskKind::NetTopology.requires(), Requirement::Any(&["ssh"]));
         assert!(TaskKind::NetTopology.seed_periodic() && TaskKind::NetTopology.params().is_empty());
         assert_eq!(TaskKind::NetTopology.sanitize_params(&json!({"seeds": [1]})).unwrap_err().to_string(), "unknown parameter 'seeds' for task kind net_topology");
-        let raw = json!({"available": true, "platform": "lenovo_cnos", "error": null, "lldp_enabled": true,
+        let raw = json!({"available": true, "platform": "lenovo_cnos", "error": null, "lldp_enabled": true, "device_name": " sw-lab-01 ",
             "neighbors": [
-                {"local_port": "Ethernet1/52", "device_id": " core-sw-1 ", "port_id": "ethernet1/1/50 ", "hold_time": 120, "capabilities": "pbr"},
+                {"local_port": "Ethernet1/52", "device_id": " core-sw-1 ", "port_id": "ethernet1/1/50 ", "hold_time": 120, "capabilities": "pbr",
+                 "chassis_id": " 10.0.20.11 ", "mgmt_addresses": ["10.0.20.11", "not-an-ip", "10.0.20.11"], "system_description": " Lenovo NE2572 "},
                 {"local_port": "mgmt0", "device_id": "core-sw-2", "port_id": "ethernet1/1/52", "hold_time": null, "capabilities": ""},
                 {"local_port": "Ethernet1/10", "device_id": "core-sw-1", "port_id": "x", "hold_time": 1, "capabilities": ""},
                 {"local_port": "", "device_id": "", "port_id": "", "hold_time": null, "capabilities": ""},
@@ -2805,6 +2824,12 @@ mod tests {
         assert_eq!(ports, [("Ethernet1/10", "core-sw-1", ""), ("Ethernet1/52", "core-sw-1", "PBR"), ("mgmt0", "core-sw-2", "")]);
         assert_eq!(d.neighbors[1].hold_time, Some(120));
         assert!(d.neighbors[2].hold_time.is_none());
+        // detail fields: trimmed, only valid addresses, deduped; missing -> empty
+        assert_eq!((d.device_name.as_deref(), d.neighbors[1].chassis_id.as_deref(), d.neighbors[1].mgmt_addresses.len()),
+                   (Some("sw-lab-01"), Some("10.0.20.11"), 1));
+        assert_eq!(d.neighbors[1].mgmt_addresses, ["10.0.20.11"]);
+        assert_eq!(d.neighbors[1].system_description.as_deref(), Some("Lenovo NE2572"));
+        assert_eq!((d.neighbors[0].chassis_id.clone(), d.neighbors[0].mgmt_addresses.as_slice(), d.neighbors[0].system_description.clone()), (None, &[][..], None));
     }
 
     #[test]

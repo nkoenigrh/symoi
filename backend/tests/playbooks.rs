@@ -2035,6 +2035,11 @@ async fn net_topology_playbook_cnos() {
         ("Ethernet1/52", "core-sw-1", Some(120), "PBR", "ethernet1/1/50"),
         ("mgmt0", "core-sw-2", Some(120), "PBR", "ethernet1/1/52"),
     ], "neighbors in natural port order");
+    // detail view merged in: chassis id, management address, system description
+    let n = &d.neighbors[0];
+    assert_eq!((n.chassis_id.as_deref(), n.system_description.as_deref()), (Some("10.0.20.11"), Some("Lenovo RackSwitch NE2572, CNOS version 10.10.8.0")));
+    assert_eq!(n.mgmt_addresses, ["10.0.20.11"]);
+    assert_eq!(d.device_name.as_deref(), Some("sw-lab-01"), "device name from show version");
     // only read-only show commands
     assert!(log.lines().all(|l| l.starts_with("show ")), "{log}");
     assert!(log.contains("show version") && log.contains("show lldp neighbors"), "{log}");

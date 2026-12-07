@@ -9,6 +9,8 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { NetAnalysisPage } from "./pages/NetAnalysisPage";
 import { ConsolePage } from "./pages/ConsolePage";
 import { MacTracePage } from "./pages/MacTracePage";
+import { TopologyPage } from "./pages/TopologyPage";
+import { DiscoverPage } from "./pages/DiscoverPage";
 import { EmptyState } from "./components/ui";
 import { AuthProvider, useCan } from "./components/Auth";
 
@@ -37,6 +39,8 @@ export default function App() {
               <Route path="console/:id" element={<ConsoleRoute />} />
               <Route path="network-analysis" element={<NetAnalysisRoute />} />
               <Route path="mac-trace" element={<MacTracePage />} />
+              <Route path="topology" element={<TopologyPage />} />
+              <Route path="discover" element={<DiscoverPage />} />
               <Route path="*" element={<EmptyState title="Page not found" />} />
             </Route>
           </Routes>

@@ -4,6 +4,8 @@ import type {
   LogFile,
   MacHistory,
   MacTrace,
+  DiscoveryResult,
+  Topology,
   Me,
   Role,
   User,
@@ -208,6 +210,11 @@ export const api = {
 
   // Network analysis (live capture)
   macTrace: (q: string) => get<MacTrace>(`/mac-trace${buildQuery({ q })}`),
+  // Topology
+  topology: () => get<Topology>("/topology"),
+  discover: (b: { seeds: number[]; max_depth?: number; allowed_networks?: string[]; timeout_secs?: number }) =>
+    post<DiscoveryResult>("/topology/discover", b),
+  latestDiscovery: () => get<DiscoveryResult | null>("/topology/discovery"),
   macHistory: (serverId: number) => get<MacHistory>(`/servers/${serverId}/mac-history`),
   getSnmpDefaults: () => get<SnmpDefaults>("/settings/snmp"),
   putSnmpDefaults: (community: string) => put<SnmpDefaults>("/settings/snmp", { community }),

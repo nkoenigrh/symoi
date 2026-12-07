@@ -368,8 +368,56 @@ export interface NetTopologyData {
   platform: "lenovo_cnos" | null;
   error: string | null;
   lldp_enabled: boolean;
+  device_name: string | null;
   neighbors: LldpNeighbor[];
 }
+/** GET /api/topology */
+export interface TopologyNode {
+  id: string;                    // d<server id> for devices, u:<system name> for unmanaged
+  label: string;
+  kind: "device" | "unmanaged";
+  server_id: number | null;
+  address: string | null;
+}
+export interface TopologyEdge {
+  a: string; a_port: string;      // node id + port on that node
+  b: string; b_port: string;
+  both_seen: boolean;             // false: seen from one side only (dashed)
+}
+export interface Topology { nodes: TopologyNode[]; edges: TopologyEdge[] }
+/** POST /api/topology/discover, GET /api/topology/discovery */
+export type LoginState = "ok" | "unsupported" | { failed: string };
+export interface DiscoveredDevice {
+  address: string;
+  name: string | null;
+  platform: string | null;
+  login: LoginState;
+  lldp_enabled: boolean | null;
+  known: boolean;                 // already a Symoi device with this address
+  via: [string, string] | null;   // (address, local port) of the device it was found on; null = seed
+  neighbor_count: number;
+}
+export interface UnmanagedHost {
+  name: string;                   // LLDP system name
+  address: string | null;
+  via: [string, string];
+  reason: string;
+}
+export interface DiscoveredLink { from: string; from_port: string; to: string; to_address: string | null; to_port: string }
+export interface DiscoveryParams {
+  seeds: number[];
+  max_depth: number;
+  allowed_networks: string[];
+  timeout_secs: number;
+}
+export interface DiscoveryReport {
+  started_at: string; finished_at: string;
+  params: DiscoveryParams;
+  devices: DiscoveredDevice[];
+  unmanaged: UnmanagedHost[];
+  links: DiscoveredLink[];
+}
+export interface DiscoveryResult { created_by: string; report: DiscoveryReport }
 /** GET /api/mac-trace?q=<MAC | part of a MAC (≥ 4 hex digits) | IPv4> */
 export interface MacSighting {
   server_id: number; server_name: string;

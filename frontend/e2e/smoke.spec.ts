@@ -48,6 +48,11 @@ test("every server detail page renders its tabs", async ({ page }) => {
   for (const s of (await servers(page)).slice(0, 10)) {
     await page.goto(`/servers/${s.id}`);
     await expect(page.getByRole("heading", { name: s.name })).toBeVisible();
+    if (s.device_type === "switch") {
+      // switches have their own tab set (Hardware / SNMP / MAC table / Topology as far as their access allows)
+      await expect(page.getByRole("tab", { name: "Tasks" })).toBeVisible();
+      continue;
+    }
     await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
     // capability tabs follow the capabilities
     const caps = s.capabilities ?? [];
