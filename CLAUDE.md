@@ -116,3 +116,5 @@ Adding or changing a kind usually touches all of these:
 
   Then commit to `main` as `Release 0.0.X: <summary>` with a detailed body, push, and run `systemctl --user restart symoi`. Never commit `.claude/settings.local.json` or `config.yaml`.
 - Disk space on this machine is tight. `backend/target` grows large; `make clean` or removing `target/debug/incremental` helps.
+
+**Testing on this machine**: `make test-env` starts an isolated second instance (own database on :55434, backend :8081, Vite :5174, `config.test.yaml`, `scripts/test-env.sh`). Use it for browser tests (`SYMO_CONFIG=config.test.yaml make test-e2e SYMO_E2E_URL=http://127.0.0.1:5174`) and manual API checks. Never run tests against the live instance (systemd service `symoi`): its `admin` account, audit log and task targets belong to the user.

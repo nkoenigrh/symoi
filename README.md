@@ -355,6 +355,24 @@ make test
   One-time setup: `cd frontend && npx playwright install chromium` (needs a few system
   libraries – `npx playwright install-deps` lists / installs them).
 
+* **Isolated test instance** (`make test-env`) – a second, completely separate Symoi for
+  testing (`config.test.yaml`): its own database container (port 55434), backend on :8081 and
+  Vite dev server on :5174, next to the real installation. Browser tests and manual API checks
+  against it never touch the real data – no live servers, no admin account, no audit log:
+
+  ```bash
+  make test-env                                   # start (scripts/test-env.sh start)
+  SYMO_CONFIG=config.test.yaml make test-e2e SYMO_E2E_URL=http://127.0.0.1:5174
+  make test-env-stop                              # stop (database volume is kept)
+  make test-env-reset                             # stop and wipe the test database
+  ```
+
+  On the empty test database the server-specific specs skip themselves (as without a matching
+  server); add a device in its UI (e.g. the `make target` container) to exercise them. The API
+  integration tests can use its database as `TEST_DATABASE_URL`
+  (`postgres://symo:symo-test@127.0.0.1:55434/symoi`). The initial `admin` password of the test
+  instance is printed in its log (`scripts/test-env.sh logs`) on every start until changed.
+
 ### Capabilities: which tasks run where
 
 The *OS information* task detects what a server offers:

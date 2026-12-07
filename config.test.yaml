@@ -1,0 +1,51 @@
+# Symoi test instance configuration (tracked – throw-away credentials only).
+#
+# A second, completely isolated Symoi: its own database container, backend
+# and Vite dev server, so tests (browser e2e, manual API checks) never touch
+# the real installation – no live servers, no admin account, no audit log.
+#
+#   scripts/test-env.sh start     # database + backend :8081 + Vite :5174
+#   scripts/test-env.sh status
+#   scripts/test-env.sh stop
+#   scripts/test-env.sh reset     # stop and wipe the test database
+#
+# The API integration tests can use it as well:
+#   TEST_DATABASE_URL=postgres://symo:symo-test@127.0.0.1:55434/symoi_test cargo test --test api
+# and the browser tests:
+#   SYMO_CONFIG=config.test.yaml make test-e2e SYMO_E2E_URL=http://127.0.0.1:5174
+
+database:
+  host: 127.0.0.1
+  port: 55434                 # own container (compose project symoi-test)
+  name: symoi
+  user: symo
+  password: symo-test
+  url: ""
+
+backend:
+  bind_address: 127.0.0.1
+  port: 8081
+  max_concurrent_runs: 4
+  run_timeout_seconds: 300
+  host_key_checking: false
+  custom_playbooks: true
+  cookie_secure: false
+  log_level: info
+
+frontend:
+  bind_address: 127.0.0.1
+  dev_port: 5174
+  allowed_hosts: ""
+
+containers:
+  project: symoi-test
+  bind_address: 127.0.0.1
+  ui_port: 8090
+  api_port: 8091
+
+paths:
+  run_dir: .run-test          # own pid files and logs, next to .run
+
+testing:
+  database_url: ""
+  target_port: 2222           # shared with make target (the disposable SSH server)

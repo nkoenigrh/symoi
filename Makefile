@@ -10,7 +10,7 @@ CONFIG = python3 scripts/lib/config.py get
 .DEFAULT_GOAL := help
 .PHONY: help install-deps build build-debug build-test \
         run run-release run-host run-containers db stop status logs service-install service-uninstall \
-        clean distclean config test test-backend test-frontend test-e2e test-config lint-playbooks target target-stop profile-db profile-db-drop
+        clean distclean config test test-backend test-frontend test-e2e test-env test-env-stop test-env-reset test-config lint-playbooks target target-stop profile-db profile-db-drop
 
 help:              ## list all targets
 	@echo "Symoi – make targets (extra options: ARGS=\"...\")"
@@ -91,6 +91,15 @@ test-frontend:     ## frontend unit tests (vitest)
 
 test-e2e:          ## browser smoke tests (Playwright) against the RUNNING app (SYMO_E2E_URL, default :5173)
 	cd frontend && npx playwright test $(ARGS)
+
+test-env:          ## isolated test instance: own DB, backend :8081, Vite :5174 (scripts/test-env.sh)
+	scripts/test-env.sh start
+
+test-env-stop:     ## stop the isolated test instance
+	scripts/test-env.sh stop
+
+test-env-reset:    ## stop the test instance and wipe its database
+	scripts/test-env.sh reset
 
 test-config:       ## tests of the config loader and the scripts
 	scripts/test.sh config
