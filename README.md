@@ -1,7 +1,11 @@
-# Symoi – Linux server monitoring
+# Symoi – System and device monitoring
 
-Monitors a fleet of Linux servers (and FreeBSD-based firewalls like pfSense / OPNsense) over SSH using **Ansible** and shows the result
-in a web UI with a green / yellow / red status per server.
+Monitors and maintains a fleet of systems and network devices over SSH and SNMP using
+**Ansible** – Linux servers, FreeBSD-based firewalls (pfSense / OPNsense), Proxmox VE and
+Backup Servers, and switches (SNMP and/or the switch CLI over SSH) – and shows the result
+in a web UI with a green / yellow / red status per device. The plan is general system and
+device monitoring; the network topology (LLDP graph, discovery) is being built on top of
+the switch support (see `SPECIFICATION.md` § 12.4).
 
 ![Status page: every server with its color and open issues](docs/screenshots/01-status.png)
 
@@ -148,7 +152,7 @@ proxy sends `X-Forwarded-Proto: https`; otherwise set `backend.cookie_secure: tr
  React/TS/Tailwind (Vite)  ──/api──▶  Rust (Axum + Tokio)  ──▶  PostgreSQL
                                         │  scheduler (15 s tick) + executor (bounded concurrency)
                                         ▼
-                                 ansible-playbook  ──ssh──▶  monitored servers
+                                 ansible-playbook  ──ssh──▶  servers and devices
 ```
 
 * `backend/` – Rust. `ansible.rs` builds a private temp dir per run (0600 inventory with
@@ -185,7 +189,8 @@ task per kind is created (all servers, periodic; packages / updates / OS info / 
 * `ansible-core` (`ansible-playbook` in `PATH`), `ssh`, `ssh-keygen`, and `sshpass` for
   password authentication; optional `mosh` for the console; the net-snmp tools
   (`net-snmp-utils` / `snmp`) for switches
-* Monitored servers: SSH + Python 3 (standard for Ansible). Optional `sudo` (enable
+* Monitored servers: SSH + Python 3 (standard for Ansible). Switches need only SSH (the CLI
+  tasks use `raw`, no Python on the device) and/or SNMP. Optional `sudo` (enable
   "use sudo" on the server to read root-only logs such as `/var/log/messages`).
 
 Install everything with:
@@ -517,8 +522,9 @@ run. Servers can be polled over SNMP in addition to SSH ("Also poll over SNMP").
 The *SNMP* task (every 5 minutes, only on devices with SNMP) reads the system group
 (description, uptime, contact, location; vendor, model and OS version where recognized) and
 every interface (name, alias, admin / operational state, speed, MTU, MAC, traffic and error
-counters, 64-bit where available). Switches only run SNMP tasks; their page shows the tabs
-*SNMP*, *Tasks* and *Task runs*. No SNMP response makes a switch red; ports listed in the
+counters, 64-bit where available). Switches only run device tasks; their page shows the tabs
+*Hardware*, *SNMP*, *MAC table*, *Topology* (each as far as the device's access allows), plus
+*Tasks* and *Task runs*. No SNMP response makes a switch red; ports listed in the
 task's *Ports that must be up* (`watch_ports`, e.g. uplinks) raise a warning when they are
 down. *Test connection* of a switch checks every configured access: an SSH login (a raw
 `show version`, no Python needed; the exit code is ignored) and one SNMP query. Switches
@@ -533,6 +539,13 @@ switch needs no Python. The *Hardware* tab shows model, firmware, uptime, power 
 temperatures and all ports. A failed power supply makes the switch red, a stopped fan or a
 temperature warning yellow. Supported so far: Lenovo CNOS (recorded on an NE0152T with CNOS
 10.10.8.0; NE2572 and NE1032 run the same CNOS); other platforms report "not supported".
+
+The same switches also get the **LLDP neighbors** task (`net_topology.yml`, every 15 minutes,
+read-only `show lldp neighbors`): per port the neighbor device, its port and its capabilities –
+together the links of the network. The device's *Topology* tab lists them; LLDP switched off on
+the switch is reported as a warning (enabling it will stay an explicit step). Building on this:
+the **topology graph** (Network → Topology) and the **discovery** crawl from seed switches,
+both planned (see `SPECIFICATION.md` § 12.4).
 
 ### MAC history and MAC trace
 
